@@ -201,8 +201,8 @@ func downloadTempImage(ctx context.Context, imageURL string) (string, error) {
 	}
 	defer f.Close() //nolint:errcheck
 
-	// Ensure the file is readable by the signal-cli subprocess.
-	_ = os.Chmod(f.Name(), 0644)
+	// Restrict temp file permissions; signal-cli runs as the same user.
+	_ = os.Chmod(f.Name(), 0600)
 
 	if _, err := io.Copy(f, io.LimitReader(resp.Body, 4*1024*1024)); err != nil {
 		os.Remove(f.Name()) //nolint:errcheck
@@ -244,10 +244,11 @@ type SignalChannel struct {
 	disabledTools []string
 
 	// Per-channel feature flags (defaults are true).
-	showTyping       bool // show typing indicator while agent processes
-	reactToEmoji     bool // mirror emoji reactions on agent's own messages
-	replyToReplies   bool // respond to quoted replies targeting agent's messages
-	sendReadReceipts bool // send read receipts for messages the agent will respond to
+	showTyping          bool // show typing indicator while agent processes
+	reactToEmoji        bool // mirror emoji reactions on agent's own messages
+	replyToReplies      bool // respond to quoted replies targeting agent's messages
+	sendReadReceipts    bool // send read receipts for messages the agent will respond to
+	disableLinkPreviews bool // disable OG metadata fetching for outgoing link previews
 
 	// daemon is set in managed mode; nil in external mode.
 	// It is the shared subprocess for this phone number.
@@ -271,6 +272,17 @@ type SignalChannel struct {
 
 	logSinkMu sync.RWMutex
 	logSink   *LogSink
+}
+
+// e164Regex validates E.164 phone number format.
+var e164Regex = regexp.MustCompile(`^\+[1-9]\d{1,14}$`)
+
+// validateE164 checks that phone is a valid E.164 phone number.
+func validateE164(phone string) error {
+	if !e164Regex.MatchString(phone) {
+		return fmt.Errorf("invalid E.164 phone number: %s", phone)
+	}
+	return nil
 }
 
 // reconnectDelay is the wait between reconnect attempts after a connection error.
@@ -373,7 +385,11 @@ func (c *SignalChannel) Send(channel, text string) error {
 		PreviewImage       string   `json:"previewImage,omitempty"`
 	}
 	formatted := formatSignalMessage(text)
-	previews, cleanupPreview := fetchLinkPreviews(formatted.Text)
+	var previews []linkPreview
+	var cleanupPreview func()
+	if !c.disableLinkPreviews {
+		previews, cleanupPreview = fetchLinkPreviews(formatted.Text)
+	}
 	if cleanupPreview != nil {
 		defer cleanupPreview()
 	}
@@ -407,7 +423,7 @@ func (c *SignalChannel) Send(channel, text string) error {
 	if err != nil {
 		return fmt.Errorf("signal: marshal request: %w", err)
 	}
-	slog.Debug("signal: send request", "body", string(body))
+	slog.Debug("signal: send request", "method", req.Method, "id", req.ID)
 	body = append(body, '\n')
 
 	conn, err := net.DialTimeout("tcp", addr, 5*time.Second)
@@ -425,7 +441,7 @@ func (c *SignalChannel) Send(channel, text string) error {
 	if err := json.NewDecoder(conn).Decode(&resp); err != nil {
 		return fmt.Errorf("signal: read response: %w", err)
 	}
-	slog.Debug("signal: send response", "result", string(resp.Result))
+	slog.Debug("signal: send response", "has_error", resp.Error != nil)
 	if resp.Error != nil {
 		return fmt.Errorf("signal: rpc error: %d %s", resp.Error.Code, resp.Error.Message)
 	}
@@ -697,6 +713,10 @@ func (c *SignalChannel) Start(ctx context.Context) error {
 		slog.Warn("signal: no phone or daemon address configured; channel inactive")
 		<-ctx.Done()
 		return nil
+	}
+
+	if err := validateE164(c.phone); err != nil {
+		return fmt.Errorf("signal: %w", err)
 	}
 
 	// Managed mode: share one signal-cli daemon per phone number.

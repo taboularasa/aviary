@@ -14,11 +14,42 @@ import (
 	"github.com/lsegal/aviary/internal/store"
 )
 
+// dangerousEnvVars lists environment variables that could be used for privilege
+// escalation or library injection when passed to child processes.
+var dangerousEnvVars = map[string]bool{
+	"LD_PRELOAD":             true,
+	"LD_LIBRARY_PATH":        true,
+	"DYLD_INSERT_LIBRARIES":  true,
+	"DYLD_LIBRARY_PATH":      true,
+	"DYLD_FRAMEWORK_PATH":    true,
+	"LD_AUDIT":               true,
+	"LD_PROFILE":             true,
+	"PYTHONPATH":             true,
+	"PERL5LIB":              true,
+	"RUBYLIB":               true,
+	"NODE_OPTIONS":           true,
+	"NODE_PATH":             true,
+}
+
 func commandEnv(ctx context.Context, extra map[string]string) []string {
-	env := append([]string{}, os.Environ()...)
+	env := sanitizeEnv(os.Environ())
 	applyEnvFile(ctx, &env)
 	applyEnvMap(&env, extra)
 	return env
+}
+
+// sanitizeEnv removes dangerous environment variables that could be used for
+// library injection or privilege escalation in child processes.
+func sanitizeEnv(env []string) []string {
+	filtered := make([]string, 0, len(env))
+	for _, entry := range env {
+		name, _, ok := strings.Cut(entry, "=")
+		if ok && dangerousEnvVars[name] {
+			continue
+		}
+		filtered = append(filtered, entry)
+	}
+	return filtered
 }
 
 func applyEnvFile(ctx context.Context, env *[]string) {

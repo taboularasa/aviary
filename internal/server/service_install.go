@@ -189,20 +189,9 @@ func trySudoRetry(action string, origErr error) error {
 	// Build sudo command: use `sudo -E` to preserve the current environment
 	// (including the user's SHELL) so the re-executed installer can detect
 	// the original user's shell rather than root's shell.
-	_, _ = fmt.Fprintf(os.Stderr, "Attempting to get increased privileges to %s the system service.\n", action)
-
-	// Re-run the same invocation under sudo preserving environment.
-	// e.g. `sudo -E <exe> service install-dev-docs` so we don't lose the dev-specific command.
-	sudoArgs := append([]string{"-E", exe}, os.Args[1:]...)
-	cmd := exec.Command("sudo", sudoArgs...)
-	// Ensure AVIARY_TRIED_SUDO is set for the child process environment.
-	cmd.Env = append(os.Environ(), "AVIARY_TRIED_SUDO=1")
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("%w; sudo retry failed: %v", origErr, err)
-	}
-	return nil
+	_, _ = fmt.Fprintf(os.Stderr, "Permission denied. This operation requires elevated privileges to %s the system service.\n", action)
+	_, _ = fmt.Fprintf(os.Stderr, "Please re-run with: sudo %s %s\n", exe, strings.Join(os.Args[1:], " "))
+	return origErr
 }
 
 func systemdUserDir(username string) (string, error) {
@@ -220,6 +209,11 @@ func systemdUserDir(username string) (string, error) {
 	return filepath.Join(home, ".config", "systemd", "user"), nil
 }
 
+// installSystemd creates a user-scope systemd unit file and enables the service.
+// SECURITY: The unit file intentionally does NOT include Environment= directives
+// to avoid persisting secrets (API keys, tokens) in world-readable unit files.
+// Environment variables should be managed via drop-in files with restricted
+// permissions or systemd credential support.
 func installSystemd(opts ServiceOptions) error {
 	unit := fmt.Sprintf(`[Unit]
 Description=%s

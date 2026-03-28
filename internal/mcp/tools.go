@@ -747,8 +747,15 @@ type agentFileWriteArgs struct {
 
 // resolveAgentID returns the agent ID from session context, falling back to the
 // explicit agent arg for callers without a session (e.g. the web UI).
+// When both a session context and an explicit agent arg are present, the session
+// context takes precedence and the explicit arg is validated against it to
+// prevent cross-agent session access.
 func resolveAgentID(ctx context.Context, argAgent string) (string, bool) {
 	if id, ok := agent.SessionAgentIDFromContext(ctx); ok && id != "" {
+		if argAgent != "" && argAgent != id {
+			slog.Warn("mcp: agent ID mismatch — session context overrides explicit arg",
+				"session_agent", id, "requested_agent", argAgent)
+		}
 		return id, true
 	}
 	if argAgent != "" {

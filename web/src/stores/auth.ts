@@ -1,39 +1,53 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 
-const TOKEN_KEY = "aviary_token";
-
 export const useAuthStore = defineStore("auth", () => {
-	// Token is persisted in localStorage (the server also sets an HttpOnly session
-	// cookie that is sent automatically with every request, but cannot be read by JS).
-	const token = ref<string | null>(localStorage.getItem(TOKEN_KEY));
+	// Authentication state is tracked in memory. The actual auth credential is
+	// the HttpOnly session cookie set by the server — it cannot be read by JS
+	// and is sent automatically with every request.
+	const loggedIn = ref(false);
 
-	const isLoggedIn = computed(() => token.value !== null);
+	const isLoggedIn = computed(() => loggedIn.value);
 
-	async function login(inputToken: string): Promise<boolean> {
+	async function login(inputToken: string, csrfToken?: string): Promise<boolean> {
+		const headers: Record<string, string> = { "Content-Type": "application/json" };
+		if (csrfToken) {
+			headers["X-CSRF-Token"] = csrfToken;
+		}
 		const res = await fetch("/api/login", {
 			method: "POST",
-			headers: { "Content-Type": "application/json" },
+			headers,
+			credentials: "same-origin",
 			body: JSON.stringify({ token: inputToken }),
 		});
 		if (res.ok) {
-			token.value = inputToken;
-			localStorage.setItem(TOKEN_KEY, inputToken);
+			loggedIn.value = true;
 			return true;
 		}
 		return false;
 	}
 
 	function logout() {
-		token.value = null;
-		localStorage.removeItem(TOKEN_KEY);
+		loggedIn.value = false;
 		// biome-ignore lint/suspicious/noDocumentCookie: clearing session cookie on logout
 		document.cookie = "aviary_session=; Max-Age=0; path=/";
 	}
 
-	function getToken(): string | null {
-		return token.value ?? localStorage.getItem(TOKEN_KEY);
+	// checkAuth verifies the session cookie is still valid by calling the API.
+	async function checkAuth(): Promise<boolean> {
+		try {
+			const res = await fetch("/api/health", { credentials: "same-origin" });
+			loggedIn.value = res.ok;
+			return res.ok;
+		} catch {
+			loggedIn.value = false;
+			return false;
+		}
 	}
 
-	return { isLoggedIn, token, login, logout, getToken };
+	function getToken(): string | null {
+		return null; // token is only in the HttpOnly cookie
+	}
+
+	return { isLoggedIn, login, logout, checkAuth, getToken };
 });

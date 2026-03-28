@@ -40,10 +40,22 @@ const tokenInput = ref("");
 const loading = ref(false);
 const errorMsg = ref("");
 
+function getCookie(name: string): string {
+	const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+	return match ? decodeURIComponent(match[1]) : "";
+}
+
 async function submit() {
 	loading.value = true;
 	errorMsg.value = "";
-	const ok = await auth.login(tokenInput.value.trim());
+	// Fetch CSRF token before submitting login.
+	try {
+		await fetch("/api/login", { method: "GET", credentials: "same-origin" });
+	} catch {
+		// Non-fatal: CSRF cookie may already exist.
+	}
+	const csrfToken = getCookie("aviary_csrf");
+	const ok = await auth.login(tokenInput.value.trim(), csrfToken);
 	loading.value = false;
 	if (ok) {
 		await router.push("/chat");

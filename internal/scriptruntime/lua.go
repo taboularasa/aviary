@@ -27,15 +27,30 @@ type Options struct {
 	Environment Environment
 }
 
+// DefaultScriptTimeout is the maximum execution time for Lua scripts.
+const DefaultScriptTimeout = 30 * time.Second
+
 // RunLua executes a Lua script with a sandboxed global environment.
+// A 30-second timeout is enforced via context cancellation.
 func RunLua(ctx context.Context, script string, opts Options) (string, error) {
 	if strings.TrimSpace(script) == "" {
 		return "", fmt.Errorf("script is empty")
 	}
+
+	// Enforce execution timeout.
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, DefaultScriptTimeout)
+		defer cancel()
+	}
+
 	L := lua.NewState(lua.Options{
 		SkipOpenLibs: true,
 	})
 	defer L.Close()
+
+	// Set up context-based cancellation: periodically check if context is done.
+	L.SetContext(ctx)
 
 	lua.OpenBase(L)
 	lua.OpenTable(L)

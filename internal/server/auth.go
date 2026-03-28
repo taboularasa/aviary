@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 
 const tokenPrefix = "aviary_tok_"
 const tokenFile = "token"
+const csrfCookieName = "aviary_csrf"
 
 // tokenPath returns the path to the stored token file.
 func tokenPath() string {
@@ -24,7 +26,7 @@ func tokenPath() string {
 
 // GenerateToken creates a new random token and saves it.
 func GenerateToken() (string, error) {
-	b := make([]byte, 16)
+	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
 		return "", fmt.Errorf("generating token: %w", err)
 	}
@@ -91,8 +93,11 @@ func BearerMiddleware(token string, next http.Handler) http.Handler {
 		}
 
 		// Check query token (used by EventSource/SSE where custom headers are
-		// not available).
+		// not available). Deprecated — prefer Authorization header or session cookie.
 		if q := r.URL.Query().Get("token"); q != "" && q == token {
+			slog.Warn("auth: token passed via query parameter (deprecated)", "path", r.URL.Path, "remote", r.RemoteAddr)
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Pragma", "no-cache")
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -101,13 +106,54 @@ func BearerMiddleware(token string, next http.Handler) http.Handler {
 	})
 }
 
+// generateCSRFToken creates a random CSRF token.
+func generateCSRFToken() string {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
 // LoginHandler handles POST /api/login — validates token, sets session cookie.
+// GET requests set a CSRF cookie; POST requests validate it via X-CSRF-Token header.
 func LoginHandler(token string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// GET: issue a CSRF cookie for the login form.
+		if r.Method == http.MethodGet {
+			csrf := generateCSRFToken()
+			http.SetCookie(w, &http.Cookie{
+				Name:     csrfCookieName,
+				Value:    csrf,
+				Path:     "/",
+				HttpOnly: false, // JS needs to read it
+				Secure:   true,
+				SameSite: http.SameSiteStrictMode,
+			})
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = fmt.Fprintln(w, `{"csrf":"`+csrf+`"}`)
+			return
+		}
+
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
 			return
 		}
+
+		// Validate CSRF: cookie must match the X-CSRF-Token header.
+		if csrfCookie, err := r.Cookie(csrfCookieName); err == nil {
+			csrfHeader := r.Header.Get("X-CSRF-Token")
+			if csrfHeader == "" || csrfHeader != csrfCookie.Value {
+				slog.Warn("auth: CSRF token mismatch", "remote", r.RemoteAddr)
+				http.Error(w, "CSRF token mismatch", http.StatusForbidden)
+				return
+			}
+		}
+
+		ip := extractIP(r)
+		if !loginRateLimiter.allowed(ip) {
+			http.Error(w, "Too Many Requests", http.StatusTooManyRequests)
+			return
+		}
+
 		// Accept token from JSON body, form value, or Authorization header.
 		var submitted string
 		if strings.Contains(r.Header.Get("Content-Type"), "application/json") {
@@ -125,6 +171,7 @@ func LoginHandler(token string) http.HandlerFunc {
 			submitted = strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		}
 		if submitted != token {
+			loginRateLimiter.record(ip)
 			http.Error(w, "Invalid token", http.StatusUnauthorized)
 			return
 		}

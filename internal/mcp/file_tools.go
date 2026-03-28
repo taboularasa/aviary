@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -45,14 +46,20 @@ func registerFileTools(s *sdkmcp.Server) {
 		if err != nil {
 			return nil, struct{}{}, err
 		}
-		info, err := os.Stat(path)
+		// Open the file first, then stat via the fd to avoid TOCTOU races.
+		f, err := os.Open(path)
+		if err != nil {
+			return nil, struct{}{}, fmt.Errorf("opening file: %w", err)
+		}
+		defer f.Close() //nolint:errcheck
+		info, err := f.Stat()
 		if err != nil {
 			return nil, struct{}{}, fmt.Errorf("reading file metadata: %w", err)
 		}
 		if info.IsDir() {
 			return nil, struct{}{}, fmt.Errorf("path is a directory: %s", path)
 		}
-		data, err := os.ReadFile(path)
+		data, err := io.ReadAll(f)
 		if err != nil {
 			return nil, struct{}{}, fmt.Errorf("reading file: %w", err)
 		}

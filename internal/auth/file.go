@@ -3,6 +3,7 @@ package auth
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -18,7 +19,12 @@ type FileStore struct {
 
 // NewFileStore creates a FileStore backed by path.
 // The file is created if it does not exist.
+//
+// WARNING: Credentials are stored as plaintext JSON. For improved security,
+// use an OS keychain or secret manager in production. File-based storage is
+// suitable for development but not recommended for sensitive environments.
 func NewFileStore(path string) (*FileStore, error) {
+	slog.Warn("auth: using file-based credential storage (plaintext); consider using OS keychain for production", "path", path)
 	s := &FileStore{path: path, data: make(map[string]string)}
 	if err := s.load(); err != nil {
 		return nil, err

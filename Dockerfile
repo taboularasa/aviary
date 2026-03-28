@@ -30,6 +30,9 @@ RUN CGO_ENABLED=0 go build \
 FROM debian:bookworm-slim
 
 ARG TARGETARCH
+# Set INSTALL_CHROME=false to skip Chrome installation if browser automation is not needed.
+# Chrome adds significant attack surface; consider running browser features in a separate container.
+ARG INSTALL_CHROME=true
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
   ca-certificates \
@@ -59,7 +62,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   xdg-utils \
   && rm -rf /var/lib/apt/lists/*
 
-RUN case "${TARGETARCH:-$(dpkg --print-architecture)}" in \
+RUN if [ "${INSTALL_CHROME}" = "true" ]; then \
+  case "${TARGETARCH:-$(dpkg --print-architecture)}" in \
     amd64) \
       curl -fsSLo /tmp/google-chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb \
       && apt-get update \
@@ -77,18 +81,25 @@ RUN case "${TARGETARCH:-$(dpkg --print-architecture)}" in \
       && exit 1 \
       ;; \
   esac \
-  && rm -rf /var/lib/apt/lists/*
+  && rm -rf /var/lib/apt/lists/* ; \
+  fi
 
 RUN useradd -m linuxbrew -d /home/linuxbrew -s /bin/bash \
   && echo "linuxbrew ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/linuxbrew \
   && chmod 0440 /etc/sudoers.d/linuxbrew
 
 USER linuxbrew
-RUN /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+# Pin Homebrew installer to a known commit for reproducibility.
+# To update: verify the new commit hash and update the URL below.
+RUN curl -fsSL -o /tmp/brew-install.sh https://raw.githubusercontent.com/Homebrew/install/c744a716f9845988d01e6e238eee7117b8c366c9/install.sh \
+  && /bin/bash /tmp/brew-install.sh \
+  && rm -f /tmp/brew-install.sh
 RUN /home/linuxbrew/.linuxbrew/bin/brew install gogcli himalaya
-RUN chmod 777 /home/linuxbrew /home/linuxbrew/.linuxbrew
+RUN chmod 755 /home/linuxbrew /home/linuxbrew/.linuxbrew
 
 USER root
+# Remove NOPASSWD sudoers entry now that Homebrew installation is complete.
+RUN rm -f /etc/sudoers.d/linuxbrew
 RUN useradd -m bot -d /home/bot -s /bin/bash \
   && mkdir -p /home/bot/.local/bin \
   && chown -R bot:bot /home/bot/.local

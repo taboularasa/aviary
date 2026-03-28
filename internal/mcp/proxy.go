@@ -20,10 +20,10 @@ type RemoteClient struct {
 // NewRemoteClient connects to the Aviary server at serverURL using the given token.
 // The URL should be the base server URL (e.g. "https://localhost:16677"); /mcp is appended.
 func NewRemoteClient(ctx context.Context, serverURL, token string) (*RemoteClient, error) {
-	// Use an HTTP client that skips TLS verification for self-signed certs.
+	// Use the system's default certificate pool for TLS verification.
 	httpClient := &http.Client{
 		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, //nolint:gosec
+			TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12},
 		},
 	}
 

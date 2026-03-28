@@ -86,19 +86,23 @@ func wsBroadcast(event wsEvent) {
 }
 
 // wsUpgrader upgrades HTTP connections to WebSocket.
-// Origin checking is intentionally permissive — auth is enforced separately via
-// the session cookie / query-param token, and TLS provides transport security.
+// Origin is validated against the allowed origins list to prevent cross-site
+// WebSocket hijacking. Auth is enforced separately via the session cookie / query-param token.
 var wsUpgrader = websocket.Upgrader{
-	CheckOrigin:     func(_ *http.Request) bool { return true },
+	CheckOrigin: func(r *http.Request) bool {
+		return validateOrigin(r, defaultAllowedOrigins(0)) != ""
+	},
 	ReadBufferSize:  256,
 	WriteBufferSize: 256,
 }
 
 // healthHandler handles GET /api/health.
-// Public — no authentication required. Returns current version and status.
+// Public health checks return only status. Version/OS info requires authentication.
 func healthHandler(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(healthPayload{OK: true, Version: buildinfo.Version, GOOS: runtime.GOOS})
+	_ = json.NewEncoder(w).Encode(struct {
+		OK bool `json:"ok"`
+	}{OK: true})
 }
 
 // wsHandler returns a handler for GET /api/ws.

@@ -1,3 +1,7 @@
+# WARNING: This Dockerfile is for DEVELOPMENT ONLY and must NOT be used in production.
+# It contains NOPASSWD sudo access for the dev user.
+LABEL security.warning="Development only - contains NOPASSWD sudo"
+
 FROM golang:1.26-bookworm AS go-toolchain
 
 FROM node:25-bookworm

@@ -378,11 +378,15 @@ func (s *Server) listen() (net.Listener, error) {
 
 	host := "127.0.0.1"
 	if s.cfg.Server.ExternalAccess {
+		slog.Warn("server: external_access enabled — binding to all interfaces", "addr", fmt.Sprintf("0.0.0.0:%d", port))
 		host = "0.0.0.0"
 	}
 	addr := fmt.Sprintf("%s:%d", host, port)
 
 	if s.cfg.Server.NoTLS {
+		if s.cfg.Server.ExternalAccess {
+			return nil, fmt.Errorf("refusing to start: no_tls with external_access is insecure; use TLS for external access")
+		}
 		ln, err := net.Listen("tcp", addr)
 		if err != nil {
 			return nil, fmt.Errorf("listening on %s: %w", addr, err)
@@ -401,7 +405,7 @@ func (s *Server) listen() (net.Listener, error) {
 	}
 	tlsCfg := &tls.Config{
 		Certificates: []tls.Certificate{cert},
-		MinVersion:   tls.VersionTLS12,
+		MinVersion:   tls.VersionTLS13,
 	}
 	ln, err := tls.Listen("tcp", addr, tlsCfg)
 	if err != nil {

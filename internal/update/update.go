@@ -5,10 +5,13 @@ import (
 	"archive/tar"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -351,6 +354,42 @@ func downloadFile(ctx context.Context, client *http.Client, url, dest string) er
 	return nil
 }
 
+// sanitizeTarPath validates that a tar entry path stays within the target directory.
+func sanitizeTarPath(name, targetDir string) (string, error) {
+	clean := filepath.Clean(name)
+	if filepath.IsAbs(clean) {
+		return "", fmt.Errorf("absolute path in tar: %s", name)
+	}
+	if strings.Contains(clean, "..") {
+		return "", fmt.Errorf("path traversal in tar: %s", name)
+	}
+	target := filepath.Join(targetDir, clean)
+	if !strings.HasPrefix(target, filepath.Clean(targetDir)+string(os.PathSeparator)) {
+		return "", fmt.Errorf("path escapes target: %s", name)
+	}
+	return target, nil
+}
+
+// verifyChecksum computes the SHA-256 hash of the file at filePath and
+// compares it against expectedHash (hex-encoded). Returns nil on match.
+func verifyChecksum(filePath, expectedHash string) error {
+	f, err := os.Open(filePath)
+	if err != nil {
+		return fmt.Errorf("opening file for checksum: %w", err)
+	}
+	defer f.Close() //nolint:errcheck
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return fmt.Errorf("computing checksum: %w", err)
+	}
+	got := hex.EncodeToString(h.Sum(nil))
+	if !strings.EqualFold(got, expectedHash) {
+		return fmt.Errorf("checksum mismatch: expected %s, got %s", expectedHash, got)
+	}
+	slog.Info("update: checksum verified", "file", filepath.Base(filePath), "sha256", got)
+	return nil
+}
+
 func extractBinary(archivePath, dir, name string) (string, error) {
 	f, err := os.Open(archivePath)
 	if err != nil {
@@ -372,6 +411,10 @@ func extractBinary(archivePath, dir, name string) (string, error) {
 		}
 		if err != nil {
 			return "", fmt.Errorf("reading archive entry: %w", err)
+		}
+		// Validate tar entry path to prevent path traversal attacks.
+		if _, err := sanitizeTarPath(hdr.Name, dir); err != nil {
+			return "", fmt.Errorf("unsafe tar entry: %w", err)
 		}
 		if filepath.Base(hdr.Name) != name {
 			continue

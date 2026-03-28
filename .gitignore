@@ -37,6 +37,9 @@ memory/
 *.swo
 test-results
 
+# MCP workspace config (may contain secrets)
+.mcp.json
+
 # Local devcontainer state
 .devcontainer/aviary/*
 !.devcontainer/aviary/.gitignore

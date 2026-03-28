@@ -561,7 +561,7 @@ func Save(path string, cfg *Config) error {
 		return fmt.Errorf("finalizing config yaml: %w", err)
 	}
 	data := buf.Bytes()
-	if err := os.WriteFile(path, data, 0o640); err != nil {
+	if err := os.WriteFile(path, data, 0o600); err != nil {
 		return fmt.Errorf("writing config %s: %w", path, err)
 	}
 	return nil
@@ -616,7 +616,7 @@ func backupConfigFile(path string) error {
 			return fmt.Errorf("rotating backup %d: %w", i, err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(backupDir, "aviary.yml.bak.1"), data, 0o640); err != nil {
+	if err := os.WriteFile(filepath.Join(backupDir, "aviary.yml.bak.1"), data, 0o600); err != nil {
 		return fmt.Errorf("writing config backup: %w", err)
 	}
 	return nil
@@ -639,7 +639,7 @@ func RestoreLatestBackup(path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return fmt.Errorf("creating config dir: %w", err)
 	}
-	if err := os.WriteFile(path, data, 0o640); err != nil {
+	if err := os.WriteFile(path, data, 0o600); err != nil {
 		return fmt.Errorf("restoring config from backup: %w", err)
 	}
 	return nil
