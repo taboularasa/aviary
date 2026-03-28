@@ -86,9 +86,11 @@ RUN useradd -m linuxbrew -d /home/linuxbrew -s /bin/bash \
 USER linuxbrew
 RUN /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 RUN /home/linuxbrew/.linuxbrew/bin/brew install gogcli himalaya
-RUN chmod 777 /home/linuxbrew /home/linuxbrew/.linuxbrew
+RUN chmod 755 /home/linuxbrew /home/linuxbrew/.linuxbrew
 
 USER root
+# Remove NOPASSWD sudoers entry now that Homebrew installation is complete.
+RUN rm -f /etc/sudoers.d/linuxbrew
 RUN useradd -m bot -d /home/bot -s /bin/bash \
   && mkdir -p /home/bot/.local/bin \
   && chown -R bot:bot /home/bot/.local

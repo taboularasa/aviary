@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -105,8 +106,13 @@ func runExecCommand(ctx context.Context, perms *config.ExecPermissionsConfig, ar
 	}
 
 	var cmd *exec.Cmd
+	// ShellInterpolate passes commands through a shell interpreter, which enables
+	// shell expansion and metacharacter processing. Use with caution.
 	if perms != nil && perms.ShellInterpolate {
-		shell, shellArgs, err := shellInvocation(perms.Shell, result.Command)
+		slog.Warn("exec: running command with shell interpolation enabled", "command", result.Command)
+		// Strip backtick command substitution to mitigate injection risk.
+		sanitized := strings.ReplaceAll(result.Command, "`", "")
+		shell, shellArgs, err := shellInvocation(perms.Shell, sanitized)
 		if err != nil {
 			return result, err
 		}

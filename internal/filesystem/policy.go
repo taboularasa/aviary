@@ -248,6 +248,23 @@ func resolveExistingAncestor(cleanPath string) (string, error) {
 	}
 }
 
+// ResolveAndRevalidate resolves symlinks in the path and re-checks that the
+// resolved path is still allowed by the policy. This prevents symlink traversal
+// attacks where a symlink points outside the allowed directories.
+func (p *Policy) ResolveAndRevalidate(path string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return path, nil // file doesn't exist yet; no symlink to follow
+		}
+		return "", fmt.Errorf("resolving symlinks: %w", err)
+	}
+	if !p.Allows(resolved) {
+		return "", fmt.Errorf("symlink target %s is outside allowed directories", resolved)
+	}
+	return resolved, nil
+}
+
 func normalizePath(p string) string {
 	norm := filepath.ToSlash(filepath.Clean(p))
 	if runtime.GOOS == "windows" {
