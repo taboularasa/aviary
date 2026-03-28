@@ -18,6 +18,11 @@ import (
 // daemonHub is a process-level registry of managed signal-cli subprocesses.
 // At most one daemon runs per phone number; multiple SignalChannels sharing
 // the same phone number subscribe to the same daemon.
+//
+// SECURITY NOTE: In production deployments, consider running signal-cli as a
+// separate, restricted OS user to limit the blast radius of a compromised
+// process. A future config option for specifying the signal-cli execution user
+// is planned.
 type daemonHub struct {
 	mu      sync.Mutex
 	daemons map[string]*sharedDaemon
@@ -211,6 +216,7 @@ func defaultLaunchDaemon(ctx context.Context, d *sharedDaemon) (string, *exec.Cm
 	ln.Close() //nolint:errcheck
 
 	cmd := exec.CommandContext(ctx, "signal-cli", "--account", d.phone, "daemon", "--tcp", addr)
+	setDaemonResourceLimits(cmd)
 
 	pr, pw, pipeErr := os.Pipe()
 	if pipeErr == nil {
@@ -253,16 +259,28 @@ func defaultLaunchDaemon(ctx context.Context, d *sharedDaemon) (string, *exec.Cm
 }
 
 // runLoop reconnects to the daemon address until ctx is done.
+// Uses exponential backoff with jitter: starts at reconnectDelay, doubles each
+// failure up to maxReconnectDelay, and resets on a successful connection.
 func (d *sharedDaemon) runLoop(ctx context.Context, addr string) {
+	const maxReconnectDelay = 5 * time.Minute
+	delay := reconnectDelay
 	for {
 		if err := d.listen(ctx, addr); err != nil {
-			slog.Warn("signal: connection lost, retrying", "addr", addr, "err", err, "delay", reconnectDelay)
+			// Add jitter: ±25% of delay
+			jitter := time.Duration(float64(delay) * (0.75 + 0.5*float64(time.Now().UnixNano()%1000)/1000.0))
+			slog.Warn("signal: connection lost, retrying", "addr", addr, "err", err, "delay", jitter)
 			select {
 			case <-ctx.Done():
 				return
-			case <-time.After(reconnectDelay):
+			case <-time.After(jitter):
+			}
+			// Exponential backoff
+			delay *= 2
+			if delay > maxReconnectDelay {
+				delay = maxReconnectDelay
 			}
 		} else {
+			delay = reconnectDelay // reset on success
 			select {
 			case <-ctx.Done():
 				return

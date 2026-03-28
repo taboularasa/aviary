@@ -59,7 +59,10 @@ const (
 type PKCEParams struct {
 	Verifier  string
 	Challenge string
+	CreatedAt time.Time
 }
+
+const pkceMaxAge = 10 * time.Minute
 
 // OAuthToken holds the result of a successful OAuth token exchange.
 type OAuthToken struct {
@@ -83,17 +86,21 @@ var (
 func StorePendingPKCE(provider string, p PKCEParams) {
 	pendingMu.Lock()
 	defer pendingMu.Unlock()
+	p.CreatedAt = time.Now()
 	pendingPKCE[provider] = p
 }
 
 // LoadPendingPKCE retrieves and removes the stored PKCE state.
-// Returns false if none is found.
+// Returns false if none is found or the entry has expired.
 func LoadPendingPKCE(provider string) (PKCEParams, bool) {
 	pendingMu.Lock()
 	defer pendingMu.Unlock()
 	p, ok := pendingPKCE[provider]
 	if ok {
 		delete(pendingPKCE, provider)
+		if time.Since(p.CreatedAt) > pkceMaxAge {
+			return PKCEParams{}, false
+		}
 	}
 	return p, ok
 }

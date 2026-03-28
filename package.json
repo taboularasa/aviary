@@ -5,8 +5,8 @@
 	"packageManager": "pnpm@8.6.0",
 	"type": "module",
 	"scripts": {
-		"claude": "claude --dangerously-skip-permissions",
-		"codex": "codex --dangerously-bypass-approvals-and-sandbox",
+		"claude": "claude",
+		"codex": "codex",
 		"dev": "concurrently -n web,doc,srv -c cyan,yellow,green \"vite --host 0.0.0.0\" \"pnpm docs:dev\" \"go tool wgo run ./cmd/aviary serve\"",
 		"docs:dev": "pnpm --dir docs dev",
 		"docs:build": "pnpm --dir docs build",
@@ -37,28 +37,28 @@
 		"release:patch": "cross-env VERSION=patch pnpm release:prepare && pnpm release"
 	},
 	"dependencies": {
-		"marked": "^17.0.5",
-		"pinia": "^3.0.4",
-		"radix-vue": "^1.9.17",
-		"vue": "^3.5.30",
-		"vue-router": "^5.0.4"
+		"marked": "17.0.5",
+		"pinia": "3.0.4",
+		"radix-vue": "1.9.17",
+		"vue": "3.5.30",
+		"vue-router": "5.0.4"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "^2.4.9",
-		"@playwright/test": "^1.58.2",
-		"@tailwindcss/typography": "^0.5.19",
-		"@tailwindcss/vite": "^4.2.2",
-		"@types/node": "^25.5.0",
-		"@vitejs/plugin-vue": "^6.0.5",
-		"autoprefixer": "^10.4.27",
-		"concurrently": "^9.2.1",
-		"cross-env": "^10.1.0",
-		"execa": "^9.6.1",
-		"postcss": "^8.5.8",
-		"tailwindcss": "^4.2.2",
-		"typescript": "^5.9.3",
-		"vite": "^8.0.3",
-		"vpr": "^1.4.5",
-		"vue-tsc": "^3.2.6"
+		"@biomejs/biome": "2.4.9",
+		"@playwright/test": "1.58.2",
+		"@tailwindcss/typography": "0.5.19",
+		"@tailwindcss/vite": "4.2.2",
+		"@types/node": "25.5.0",
+		"@vitejs/plugin-vue": "6.0.5",
+		"autoprefixer": "10.4.27",
+		"concurrently": "9.2.1",
+		"cross-env": "10.1.0",
+		"execa": "9.6.1",
+		"postcss": "8.5.8",
+		"tailwindcss": "4.2.2",
+		"typescript": "5.9.3",
+		"vite": "8.0.3",
+		"vpr": "1.4.5",
+		"vue-tsc": "3.2.6"
 	}
 }

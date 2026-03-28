@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"os"
 
 	"github.com/spf13/cobra"
 
@@ -23,7 +24,8 @@ Run with --new to replace the existing token with a freshly generated one.`,
 			if err != nil {
 				return fmt.Errorf("generating token: %w", err)
 			}
-			fmt.Println("New token generated:")
+			fmt.Fprintln(os.Stderr, "WARNING: This token grants full access to your Aviary instance. Do not share it or log it.")
+			fmt.Fprintln(os.Stderr, "Tip: pipe to clipboard instead of displaying (e.g., aviary token | pbcopy)")
 			fmt.Println(tok)
 			return nil
 		}
@@ -32,6 +34,8 @@ Run with --new to replace the existing token with a freshly generated one.`,
 		if err != nil {
 			return err
 		}
+		fmt.Fprintln(os.Stderr, "WARNING: This token grants full access to your Aviary instance. Do not share it or log it.")
+		fmt.Fprintln(os.Stderr, "Tip: pipe to clipboard instead of displaying (e.g., aviary token | pbcopy)")
 		fmt.Println(tok)
 		return nil
 	},

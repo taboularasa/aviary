@@ -209,6 +209,11 @@ func systemdUserDir(username string) (string, error) {
 	return filepath.Join(home, ".config", "systemd", "user"), nil
 }
 
+// installSystemd creates a user-scope systemd unit file and enables the service.
+// SECURITY: The unit file intentionally does NOT include Environment= directives
+// to avoid persisting secrets (API keys, tokens) in world-readable unit files.
+// Environment variables should be managed via drop-in files with restricted
+// permissions or systemd credential support.
 func installSystemd(opts ServiceOptions) error {
 	unit := fmt.Sprintf(`[Unit]
 Description=%s

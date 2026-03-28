@@ -116,6 +116,13 @@ func skillToolInputSchema() map[string]any {
 	}
 }
 
+// runSkillCommand executes an external skill process.
+//
+// SECURITY NOTE: Skill processes currently run with the same privileges as the
+// Aviary server process. In production deployments, consider running skills
+// behind a restricted execution boundary (e.g., containers, seccomp, or
+// separate user accounts). A future `agents.sandbox_skills` config option is
+// planned to enforce resource limits and capability restrictions automatically.
 func runSkillCommand(ctx context.Context, skill skills.Definition, args skillRunArgs) (string, error) {
 	return runSkillCommandArgs(ctx, skill, args.Command)
 }

@@ -1,5 +1,9 @@
 module github.com/lsegal/aviary
 
+// NOTE: The large number of indirect dependencies is primarily due to
+// golangci-lint being included as a Go tool dependency. Consider using a
+// tools.go build-tag pattern to isolate linter dependencies from the main
+// module if the indirect dependency count becomes a concern.
 go 1.26
 
 require (
