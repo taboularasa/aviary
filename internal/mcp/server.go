@@ -4,6 +4,7 @@ package mcp
 import (
 	"bytes"
 	"io"
+	"net"
 	"net/http"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -11,6 +12,16 @@ import (
 	"github.com/lsegal/aviary/internal/agent"
 	"github.com/lsegal/aviary/internal/buildinfo"
 )
+
+// isLoopback returns true if the remote address is a loopback address.
+func isLoopback(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		host = addr
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
 
 // NewServer creates and configures an MCP server with all Aviary tools registered.
 func NewServer() *mcp.Server {
@@ -32,8 +43,11 @@ func HTTPHandler(s *mcp.Server) http.Handler {
 	}, nil)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Only trust X-Aviary-Agent-ID from loopback requests to prevent spoofing.
 		if agentID := r.Header.Get("X-Aviary-Agent-ID"); agentID != "" {
-			r = r.WithContext(agent.WithSessionAgentID(r.Context(), agentID))
+			if isLoopback(r.RemoteAddr) {
+				r = r.WithContext(agent.WithSessionAgentID(r.Context(), agentID))
+			}
 		}
 		if r.Method == http.MethodPost && r.Body != nil {
 			body, err := io.ReadAll(r.Body)

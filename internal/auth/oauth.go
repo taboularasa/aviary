@@ -123,7 +123,12 @@ func AnthropicBuildAuthorizeURL(pkce PKCEParams, mode string) string {
 	q.Set("scope", AnthropicScope)
 	q.Set("code_challenge", pkce.Challenge)
 	q.Set("code_challenge_method", "S256")
-	q.Set("state", pkce.Verifier) // Anthropic uses state = verifier
+	// Generate an independent random state value instead of reusing the verifier.
+	stateBuf := make([]byte, 32)
+	if _, err := rand.Read(stateBuf); err != nil {
+		return ""
+	}
+	q.Set("state", base64.RawURLEncoding.EncodeToString(stateBuf))
 	u.RawQuery = q.Encode()
 	return u.String()
 }
@@ -594,8 +599,17 @@ func GitHubExchange(ctx context.Context, code, verifier, redirectURI, clientID s
 // Client ID, secret, and redirect port sourced from the official google-gemini/gemini-cli
 // (packages/core/src/code_assist/oauth2.ts).
 const (
-	GeminiClientID     = "681255809395-oo8ft2oprdrnp9e3aqf6av3hmdib135j.apps.googleusercontent.com"
-	GeminiClientSecret = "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"
+	GeminiClientID = "681255809395-oo8ft2oprdrnp9e3aqf6av3hmdib135j.apps.googleusercontent.com"
+)
+
+// getGeminiClientSecret reads the Gemini OAuth client secret from the
+// AVIARY_GEMINI_CLIENT_SECRET environment variable. The secret is no longer
+// hardcoded in source.
+func getGeminiClientSecret() string {
+	return os.Getenv("AVIARY_GEMINI_CLIENT_SECRET")
+}
+
+const (
 	GeminiAuthorizeURL = "https://accounts.google.com/o/oauth2/v2/auth"
 	GeminiTokenURL     = "https://oauth2.googleapis.com/token"
 	GeminiScope        = "https://www.googleapis.com/auth/cloud-platform openid email profile"
@@ -701,7 +715,7 @@ func geminiExchange(ctx context.Context, code, verifier, redirectURI string) (*O
 	body := url.Values{}
 	body.Set("grant_type", "authorization_code")
 	body.Set("client_id", GeminiClientID)
-	body.Set("client_secret", GeminiClientSecret)
+	body.Set("client_secret", getGeminiClientSecret())
 	body.Set("code", code)
 	body.Set("code_verifier", verifier)
 	body.Set("redirect_uri", redirectURI)
@@ -741,7 +755,7 @@ func GeminiRefresh(ctx context.Context, refreshToken string) (*OAuthToken, error
 	body := url.Values{}
 	body.Set("grant_type", "refresh_token")
 	body.Set("client_id", GeminiClientID)
-	body.Set("client_secret", GeminiClientSecret)
+	body.Set("client_secret", getGeminiClientSecret())
 	body.Set("refresh_token", refreshToken)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, GeminiTokenURL, bytes.NewBufferString(body.Encode()))
